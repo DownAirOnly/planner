@@ -1,6 +1,6 @@
 (function app(){
   "use strict";
-  const APP_VERSION = 42.5;
+  const APP_VERSION = 42.6;
   const KEY = "command.v1";
   const $ = (sel) => document.querySelector(sel);
   const screen = $("#screen");

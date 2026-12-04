@@ -117,4 +117,41 @@ const repaired=parser.stabilizeCardWeeks([weekCards]);
 assert.equal(repaired.length,1);
 assert.equal(weekCards[2].date,"2026-12-11");
 assert.equal(weekCards[4].date,"2027-01-01"); // unbracketed later section
+// v42.6: use spatial TSV evidence within the real card's vertical band;
+// a full-page date/time guess by itself is never a new colored-card shift.
+const tsvHeader="level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
+function tsvLine(tokens,y,block=1){
+ return tokens.map((value,i)=>[
+ 5,1,block,1,1,i+1,370+i*94,y,85,30,97,value].join("\t")).join("\n");
+}
+const monday={
+ domain:"work",date:"2026-12-07",dateConfidence:"high",
+ startTime:"",endTime:"",assignment:"",location:"",park:"",
+ _ocrTop:1335,_ocrBottom:1658,_ocrWidth:1320,_include:false,
+ _ocrCardIndex:2,_ocrWeekday:"mon",_ocrWeekStart:"2026-12-06",
+ _omitFromReview:true
+};
+Object.defineProperty(monday,"_ocrRawCard",{value:"IOA/Lost Lead/Lead Attnd-Park"});
+const knownCard={...monday,date:"2026-12-06",startTime:"13:15",endTime:"20:30",
+ _ocrCardIndex:1,_ocrWeekday:"sun",_include:true,_omitFromReview:false};
+const tsv=tsvHeader+"\n"+tsvLine(["1:15","PM","-","8:30","PM"],1370);
+assert.equal(ocr.recoverCardTimesFromTsv([monday],tsv,1320,1),1);
+assert.equal(monday.startTime,"13:15");
+assert.equal(monday.endTime,"20:30");
+assert.equal(monday.assignment,"lead");
+assert.equal(monday.location,"Lost Continent");
+assert.equal(monday._include,true);
+const outside={...monday,date:"2026-12-11",startTime:"",endTime:"",
+ _ocrTop:2000,_ocrBottom:2300};
+assert.equal(ocr.recoverCardTimesFromTsv([outside],tsv,1320,1),0);
+const tuesday={...knownCard,date:"2026-12-08",startTime:"12:45",endTime:"20:00",
+ _ocrCardIndex:3,_ocrWeekday:"tue"};
+const friday={...knownCard,date:"2026-12-11",startTime:"16:15",endTime:"02:00",
+ _ocrCardIndex:4,_ocrWeekday:"fri"};
+const sat={...knownCard,date:"2026-12-12",startTime:"15:45",endTime:"02:00",
+ _ocrCardIndex:4,_ocrWeekday:"sat",_ocrWeekStart:""};
+const mergedCards=parser.reconcileRows(
+ [knownCard,monday,tuesday,friday,tuesday,friday,sat],"work");
+assert.deepEqual(Array.from(mergedCards,row=>row.date),[
+ "2026-12-06","2026-12-07","2026-12-08","2026-12-11","2026-12-12"]);
 console.log("Schedule OCR: selected gray card, cross-month dates, overlap and duplicate safeguards passed.");
