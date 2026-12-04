@@ -151,6 +151,49 @@ function cardRow(cardText,dateInfo,domain,year,month){
 // When a large multi-line card loses its first line, reread the time line
 // independently. The user should not have to supply a shift time that is
 // clearly printed on the screenshot.
+// Full-screen OCR may be a useful second reading, but it must be matched
+// spatially to an actual colored shift card. Never attach a free-floating
+// date/time pair from a different section of the calendar.
+function recoverCardTimesFromTsv(rows,tsv,originalWidth,scale=1){
+ const lines=String(tsv||"").split(/\r?\n/);
+ const fields=lines.shift()?.split("\t")||[];
+ const index=Object.fromEntries(fields.map((name,i)=>[name,i]));
+ if(!["left","top","text","level","block_num","par_num","line_num"].every(k=>index[k]!=null))
+   return 0;
+ const grouped=new Map();
+ for(const line of lines){
+  const cells=line.split("\t");
+  if(+cells[index.level]!==5)continue;
+  const text=clean(cells.slice(index.text).join("\t"));
+  const left=Number(cells[index.left]),top=Number(cells[index.top]);
+  if(!text||!Number.isFinite(left)||!Number.isFinite(top)||left<originalWidth*scale*.24)continue;
+  const key=[cells[index.block_num],cells[index.par_num],cells[index.line_num]].join("|");
+  if(!grouped.has(key))grouped.set(key,[]);
+  grouped.get(key).push({text,left,top});
+ }
+ const candidates=[...grouped.values()].map(group=>{
+  group.sort((a,b)=>a.left-b.left);
+  return {top:group.reduce((a,b)=>a+b.top,0)/group.length,
+    line:group.map(word=>word.text).join(" ")};
+ }).map(row=>({...row,time:window.CommandImportParser.timeRange(row.line)}))
+  .filter(row=>row.time);
+ let recovered=0;
+ for(const row of rows||[]){
+  if(row.startTime&&row.endTime||row._ocrTop==null||row._ocrBottom==null)continue;
+  const yMin=(row._ocrTop-8)*scale,yMax=(row._ocrTop+
+    Math.min((row._ocrBottom-row._ocrTop)*.45,originalWidth*.19))*scale;
+  const matches=candidates.filter(candidate=>candidate.top>=yMin&&candidate.top<=yMax);
+  // Two different time ranges in one card region are ambiguous; reject.
+  const unique=[...new Map(matches.map(m=>[
+   m.time.startTime+"|"+m.time.endTime,m.time])).values()];
+  if(unique.length!==1)continue;
+  row.startTime=unique[0].startTime;row.endTime=unique[0].endTime;
+  row._omitFromReview=false;
+  row._include=!!row.date&&row.dateConfidence==="high";
+  recovered++;
+ }
+ return recovered;
+}
 async function focusedTimeText(canvas,card,worker){
  const width=canvas.width,height=canvas.height;
  const x=Math.round(width*.26),right=Math.round(width*.89);
@@ -215,7 +258,18 @@ async function read(file,worker,year,month,domain,onProgress=()=>{},givenHeader=
    // The focused read is only needed if the usual multiline OCR loses
    // the time range. Keep the full card for position and area extraction.
    if(!window.CommandImportParser.timeRange(shiftText)){
-    const focused=await focusedTimeText(canvas,card,worker);
+    let focused=await focusedTimeText(canvas,card,worker);
+    if(!window.CommandImportParser.timeRange(focused)){
+     // Some iPhone captures lose punctuation under PSM 7; retry a narrower
+     // unfiltered line crop in the ordinary line-grouping mode.
+     const x=Math.round(w*.275),right=Math.round(w*.88);
+     const top=Math.max(0,card.top-Math.round(w*.018));
+     const bottom=Math.min(h,card.top+Math.round(w*.105));
+     const alternate=crop(canvas,x,top,right-x,bottom-top,2,false);
+     try{await worker.setParameters?.({tessedit_pageseg_mode:"6"});}catch{}
+     const result=await worker.recognize(alternate,{}, {text:true});
+     focused=result?.data?.text||focused;
+    }
     if(window.CommandImportParser.timeRange(focused))shiftText=focused+"\n"+description;
    }
    // Date labels align with the top of their own card. Excluding the
@@ -225,13 +279,23 @@ async function read(file,worker,year,month,domain,onProgress=()=>{},givenHeader=
    const gutterCanvas=crop(canvas,Math.round(w*.075),gutterTop,Math.round(w*.105),
      gutterBottom-gutterTop,3,true);
    const gutter=await worker.recognize(gutterCanvas,{}, {text:true});
-   const dateInfo=observedDay(gutter?.data?.text||"",year,month,header.weekStart);
+   let dateInfo=observedDay(gutter?.data?.text||"",year,month,header.weekStart);
+   if(!dateInfo?._ocrWeekday&&!dateInfo?.weekday){
+    // A different segmentation mode can read the short left-hand label
+    // even when the usual multiline gutter crop returns no weekday.
+    try{await worker.setParameters?.({tessedit_pageseg_mode:"11"});}catch{}
+    const retry=await worker.recognize(gutterCanvas,{}, {text:true});
+    const alt=observedDay(retry?.data?.text||"",year,month,header.weekStart);
+    if(alt?.weekday)dateInfo=alt;
+    try{await worker.setParameters?.({tessedit_pageseg_mode:"6"});}catch{}
+   }
    const row=cardRow(shiftText,dateInfo,domain,year,month);
    // A partial card clipped by scrolling is not an additional shift.
    // Keep full-size cards with missing time for explicit review.
    if(!row.startTime&&!row.endTime&&typicalHeight>0&&
       card.bottom-card.top<typicalHeight*.55){stats.clipped++;continue;}
    row._ocrCardIndex=i+1;row._ocrWeekStart=header.weekStart||"";
+   row._ocrTop=card.top;row._ocrBottom=card.bottom;row._ocrWidth=w;
    rows.push(row);
    if(dateInfo)stats.dates++;
    if(!row._include)stats.unconfirmed++;
@@ -245,5 +309,5 @@ async function read(file,worker,year,month,domain,onProgress=()=>{},givenHeader=
   return {recognized:true,rows,stats,header};
  }finally{bitmap?.close?.();}
 }
-window.CommandScheduleCardOCR={findCards,observedDay,cardRow,parseHeader,readHeader,read};
+window.CommandScheduleCardOCR={findCards,observedDay,cardRow,parseHeader,readHeader,recoverCardTimesFromTsv,read};
 })();
