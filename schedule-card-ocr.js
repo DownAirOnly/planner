@@ -207,7 +207,7 @@ async function focusedTimeText(canvas,card,worker){
  const width=canvas.width,height=canvas.height;
  const x=Math.round(width*.26),right=Math.round(width*.89);
  const top=Math.max(0,card.top-Math.round(width*.008));
- const bottom=Math.min(height,card.top+Math.round(width*.112));
+ const bottom=Math.min(height,card.top+Math.round(width*.079));
  if(bottom<=top)return "";
  const strip=crop(canvas,x,top,right-x,bottom-top,2,true);
  try{
@@ -273,7 +273,7 @@ async function read(file,worker,year,month,domain,onProgress=()=>{},givenHeader=
      // unfiltered line crop in the ordinary line-grouping mode.
      const x=Math.round(w*.275),right=Math.round(w*.88);
      const top=Math.max(0,card.top-Math.round(w*.018));
-     const bottom=Math.min(h,card.top+Math.round(w*.105));
+     const bottom=Math.min(h,card.top+Math.round(w*.100));
      const alternate=crop(canvas,x,top,right-x,bottom-top,2,false);
      try{await worker.setParameters?.({tessedit_pageseg_mode:"6"});}catch{}
      const result=await worker.recognize(alternate,{}, {text:true});
