@@ -1,5 +1,15 @@
 # Command
 
+## v42.6 — Card-first schedule OCR
+
+- For known UKG calendar screenshots, each detected colored shift card is the source of truth. A full-page OCR date/time pairing can **never** create another shift independently; this prevents unrelated dates, such as December 1, appearing with Friday's hours.
+- Unreadable card times are retried with an alternate narrow line scan. If still missing, full-screen OCR's positioned TSV words are only used when their line falls **inside that exact card's time region**.
+- When a spatial read recovers a time, Command retains the card's weekday, date, position, and any location/assignment already recognized.
+- Dedupe preserves separate days with identical shift times and merges overlapping screenshots without adding fabricated shifts.
+- Still requires explicit review before save; original screenshots and personal schedule content are not stored in the repository.
+- Includes synthetic regression coverage for a missing Monday time recovered inside its card, spatial misassociation rejection, and five distinct dates.
+
+
 ## v42.5 — Screenshot-anchored schedule import
 
 - Read the month and, when visible, the exact Sunday–Saturday week from the source screenshot before interpreting shift cards. The month picker is now only a fallback if the screenshot header is unreadable.
