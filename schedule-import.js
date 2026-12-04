@@ -536,5 +536,61 @@ function stabilizeCardWeeks(captures){
  }
  return corrected;
 }
-window.CommandImportParser={parseText:parseTextV38,parseTsv:parseTsvV38,timeOnlyRows,countRanges,context,timeRange,proposeClippedPrevious,reconcileRows,verifyNeighboringMonth,stabilizeCardWeeks,reduceOverlappingCardUnknowns};
+// An OCR crop can correctly read the time and weekday of a shift but fail
+// to read its date. Once another overlapping screenshot confirms that same
+// weekday + time in the same actual week, the undated copy is not a new
+// shift. This is deliberately stricter than matching time alone: two
+// different dates can have the same work hours.
+function suppressCoveredCardGhosts(unresolved,confirmed,cardCaptures,sourceContexts){
+ const weekdayNames=["sun","mon","tue","wed","thu","fri","sat"];
+ const weekOf=date=>{
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date||""))return "";
+  const d=new Date(date+"T12:00:00");
+  if(Number.isNaN(d.getTime()))return "";
+  d.setDate(d.getDate()-d.getDay());
+  return dateIso(d.getFullYear(),d.getMonth()+1,d.getDate());
+ };
+ const sourceRows=(cardCaptures||[]).flat();
+ const sourceWeeks=new Map();
+ const weeksFor=index=>{
+  if(!Number.isInteger(index)||index<0)return new Set();
+  if(sourceWeeks.has(index))return sourceWeeks.get(index);
+  const weeks=new Set();
+  const declared=sourceContexts?.[index]?.weekStart;
+  if(declared&&weekOf(declared)===declared)weeks.add(declared);
+  for(const row of sourceRows){
+   if(row?._ocrImageIndex!==index||!row.date||!row.startTime||
+      !row.endTime||row.dateConfidence!=="high")continue;
+   const week=weekOf(row.date);
+   if(week)weeks.add(week);
+  }
+  sourceWeeks.set(index,weeks);
+  return weeks;
+ };
+ let suppressed=0;
+ const rows=(unresolved||[]).filter(ghost=>{
+  const weekday=String(ghost?._ocrWeekday||"").toLowerCase().slice(0,3);
+  const image=ghost?._ocrImageIndex;
+  if(!weekdayNames.includes(weekday)||!ghost.startTime||!ghost.endTime)return true;
+  const weeks=weeksFor(image);
+  // A scrolled screenshot can contain portions of two weeks. Never
+  // suppress on the basis of ambiguous source-week context.
+  if(weeks.size!==1)return true;
+  const sourceWeek=[...weeks][0];
+  const covered=(confirmed||[]).some(known=>{
+   if(!known.date||known.domain!==ghost.domain||
+      known.startTime!==ghost.startTime||known.endTime!==ghost.endTime)return false;
+   const dated=new Date(known.date+"T12:00:00");
+   if(weekOf(known.date)!==sourceWeek||weekdayNames[dated.getDay()]!==weekday)return false;
+   if(ghost.assignment&&known.assignment&&ghost.assignment!==known.assignment)return false;
+   if(ghost.location&&known.location&&ghost.location!==known.location)return false;
+   return true;
+  });
+  if(covered)suppressed++;
+  return !covered;
+ });
+ return {rows,suppressed};
+}
+
+window.CommandImportParser={parseText:parseTextV38,parseTsv:parseTsvV38,timeOnlyRows,countRanges,context,timeRange,proposeClippedPrevious,reconcileRows,verifyNeighboringMonth,stabilizeCardWeeks,reduceOverlappingCardUnknowns,suppressCoveredCardGhosts};
 })();
