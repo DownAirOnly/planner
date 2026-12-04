@@ -571,6 +571,44 @@ function eventForm(item={}){
         }
       }
     }
+    if(cards?.recognized){
+      const cardRows=cards.rows,width=cardRows[0]?._ocrWidth||0;
+      const recover=(result,scale)=>width&&result?.data?.tsv?
+        window.CommandScheduleCardOCR.recoverCardTimesFromTsv(cardRows,result.data.tsv,width,scale):0;
+      let spatial=recover(primary,1),enhancedRun=false,topRun=false;
+      if(cardRows.some(r=>!r.startTime||!r.endTime)){
+        status.textContent="Reading time lines inside shift cards on image "+(i+1)+"…";
+        const enhanced=await enhancedScreenshot(files[i],worker);
+        if(enhanced){
+          enhancedRun=true;
+          spatial+=recover(enhanced,Math.min(1.8,2050/width));
+        }
+      }
+      if(cardRows.some(r=>!r.startTime||!r.endTime)){
+        const top=await inspectTopOfScreenshot(files[i],worker);
+        if(top){
+          topRun=true;
+          spatial+=recover(top,Math.min(2.2,1800/width));
+        }
+      }
+      const signatures=new Map();
+      for(const row of cardRows.filter(r=>r.startTime&&r.endTime)){
+        const key=row.startTime+"|"+row.endTime;
+        signatures.set(key,(signatures.get(key)||0)+1);
+      }
+      observedTimes.push(signatures);
+      const stat=diagnostics.find(d=>d.image===i+1&&d.method==="cards");
+      if(stat){
+        stat.dated=cardRows.filter(r=>r.date&&r.startTime&&r.endTime&&!r._omitFromReview).length;
+        stat.dateNeeded=cardRows.filter(r=>(!r.date||!r.startTime||!r.endTime)&&!r._omitFromReview).length;
+        stat.reviewOnly=cardRows.filter(r=>r._include===false).length;
+        stat.unreadable=cardRows.filter(r=>!r.startTime||!r.endTime).length;
+        stat.spatialRecovered=spatial;
+      }
+      // A date/time pairing from free-floating page text is not a shift:
+      // the only trusted records here are the actual shift-card regions.
+      continue;
+    }
     const primaryTimes=parser.timeOnlyRows(original,domain);
     // The strongest OCR pass determines the expected time count for each
     // time range. Never sum passes; they describe the SAME image.
@@ -670,16 +708,17 @@ function eventForm(item={}){
    draft.raw=texts.filter(Boolean).join("\n");
    raw.value=draft.raw;
    const correctedWeekRows=parser.stabilizeCardWeeks(cardCaptures);
-   for(const row of correctedWeekRows)if(!detected.includes(row))detected.push(row);
+   const cardEvidence=cardCaptures.flat().filter(r=>r.startTime&&r.endTime&&!r._omitFromReview);
    const selected=sourceContexts.find(h=>h.fromHeader)||{year:yr,month:mo};
-   const checked=parser.verifyNeighboringMonth(detected,selected.year,selected.month);
+   const checked=parser.verifyNeighboringMonth(
+     [...detected,...cardEvidence.filter(r=>r.date)],selected.year,selected.month);
    draft.ocrRows=reconcile(checked.accepted);
    const cardRows=new Set(cardCaptures.flat());
    const allowedUnknowns=parser.reduceOverlappingCardUnknowns(cardCaptures);
    // No blank time-less proposals: they cannot be saved and don't help the
    // user. Keep only recognized time ranges that actually need date review.
-   let unresolved=[...undated,...checked.rejected].filter(row=>
-      row.startTime&&row.endTime&&(!cardRows.has(row)||allowedUnknowns.has(row)));
+   let unresolved=[...undated,...cardEvidence.filter(r=>!r.date),...checked.rejected]
+     .filter(row=>row.startTime&&row.endTime&&(!cardRows.has(row)||allowedUnknowns.has(row)));
    // Both screenshots can contain the same time-only fallback. Only collapse
    // these when they have an independently confirmed overlapping shift.
    const overlap=cardCaptures.some((a,i)=>cardCaptures.some((b,j)=>j>i&&
