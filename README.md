@@ -1,5 +1,15 @@
 # Command
 
+## v42.7 — Remove duplicate incomplete OCR proposals
+
+- After merging confirmed shift cards from overlapping screenshots, suppress an undated card reading **only when** a dated shift already has the same weekday, start and end times, work assignment, location and independently established calendar week.
+- This removes extra “Date needed” entries for shifts already correctly found, without guessing dates or suppressing genuinely different weekdays, weeks, or assignments.
+- For screenshots spanning different weeks, preserve uncertain entries when the source week's identity is ambiguous; explicit review remains available.
+- Add a diagnostic count of covered incomplete readings suppressed.
+- Synthetic regression checks prove that three redundant proposals are removed while separate same-time work remains available.
+- No changes to saved schedules, existing finance/task data, or the confirm-before-save behavior.
+
+
 ## v42.6 — Card-first schedule OCR
 
 - For known UKG calendar screenshots, each detected colored shift card is the source of truth. A full-page OCR date/time pairing can **never** create another shift independently; this prevents unrelated dates, such as December 1, appearing with Friday's hours.
