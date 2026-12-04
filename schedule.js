@@ -726,6 +726,11 @@ function eventForm(item={}){
    // user. Keep only recognized time ranges that actually need date review.
    let unresolved=[...undated,...cardEvidence.filter(r=>!r.date),...checked.rejected]
      .filter(row=>row.startTime&&row.endTime&&(!cardRows.has(row)||allowedUnknowns.has(row)));
+   // Prefer the dated, confirmed card over a second incomplete reading
+   // of that SAME weekday/time in the SAME observed calendar week.
+   const coveredGhosts=parser.suppressCoveredCardGhosts(
+     unresolved,draft.ocrRows,cardCaptures,sourceContexts);
+   unresolved=coveredGhosts.rows;
    // Both screenshots can contain the same time-only fallback. Only collapse
    // these when they have an independently confirmed overlapping shift.
    const overlap=cardCaptures.some((a,i)=>cardCaptures.some((b,j)=>j>i&&
@@ -760,6 +765,7 @@ function eventForm(item={}){
        h.year+"-"+String(h.month).padStart(2,"0")+
        (h.weekStart?" week "+h.weekStart:"")).join("; "),
      "Weekday/date corrections: "+correctedWeekRows.length,
+     "Duplicate incomplete card readings suppressed: "+coveredGhosts.suppressed,
      "Card-anchored OCR: full-page date/time guesses are never added as new shifts",
      "Images: "+files.length,
      ...diagnostics.map(x=>x.method==="cards"?
