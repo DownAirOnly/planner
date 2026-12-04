@@ -188,6 +188,15 @@ function recoverCardTimesFromTsv(rows,tsv,originalWidth,scale=1){
    m.time.startTime+"|"+m.time.endTime,m.time])).values()];
   if(unique.length!==1)continue;
   row.startTime=unique[0].startTime;row.endTime=unique[0].endTime;
+  if(row._ocrRawCard){
+   const parsed=window.CommandImportParser.timeOnlyRows(
+     matches[0].line+"\n"+row._ocrRawCard,row.domain)[0];
+   if(parsed){
+    row.location=row.location||parsed.location||"";
+    row.assignment=row.assignment||parsed.assignment||"";
+    row.park=row.park||parsed.park||"";
+   }
+  }
   row._omitFromReview=false;
   row._include=!!row.date&&row.dateConfidence==="high";
   recovered++;
@@ -280,7 +289,7 @@ async function read(file,worker,year,month,domain,onProgress=()=>{},givenHeader=
      gutterBottom-gutterTop,3,true);
    const gutter=await worker.recognize(gutterCanvas,{}, {text:true});
    let dateInfo=observedDay(gutter?.data?.text||"",year,month,header.weekStart);
-   if(!dateInfo?._ocrWeekday&&!dateInfo?.weekday){
+   if(!dateInfo?.weekday){
     // A different segmentation mode can read the short left-hand label
     // even when the usual multiline gutter crop returns no weekday.
     try{await worker.setParameters?.({tessedit_pageseg_mode:"11"});}catch{}
@@ -290,6 +299,9 @@ async function read(file,worker,year,month,domain,onProgress=()=>{},givenHeader=
     try{await worker.setParameters?.({tessedit_pageseg_mode:"6"});}catch{}
    }
    const row=cardRow(shiftText,dateInfo,domain,year,month);
+   // Keep the recognized position text for spatial time recovery without
+   // making it enumerable in imported events or user backups.
+   Object.defineProperty(row,"_ocrRawCard",{value:description,configurable:true});
    // A partial card clipped by scrolling is not an additional shift.
    // Keep full-size cards with missing time for explicit review.
    if(!row.startTime&&!row.endTime&&typicalHeight>0&&
