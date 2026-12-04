@@ -755,8 +755,13 @@ function eventForm(item={}){
      "Weekday/date corrections: "+correctedWeekRows.length,
      "Images: "+files.length,
      ...diagnostics.map(x=>x.method==="cards"?
-       "Image "+x.image+": "+x.cards+" shift cards, "+x.dated+
-       " dated, "+x.dateNeeded+" need date/time, "+x.reviewOnly+" need confirmation":
+       "Image "+x.image+": "+x.cards+" cards, "+x.dated+
+       " with date and time, "+(x.unreadable||0)+" unreadable times, "+
+       (x.spatialRecovered||0)+" time"+(x.spatialRecovered===1?"":"s")+
+       " recovered from card positions":
+       x.method==="spatial"?
+       "Image "+x.image+": card-specific fallback, enhanced "+(x.enhanced?"yes":"no")+
+       ", top "+(x.top?"yes":"no"):
        "Image "+x.image+": first pass "+x.primaryTimes+" times / "+x.firstDated+
        " dated; enhanced "+(x.enhanced?"yes":"unavailable")+
        "; top crop "+(x.top?"yes":"not needed")+
