@@ -154,4 +154,47 @@ const mergedCards=parser.reconcileRows(
  [knownCard,monday,tuesday,friday,tuesday,friday,sat],"work");
 assert.deepEqual(Array.from(mergedCards,row=>row.date),[
  "2026-12-06","2026-12-07","2026-12-08","2026-12-11","2026-12-12"]);
+// v42.7: incomplete card readings must not become extra shifts when the
+// dated version of that exact weekday/time is already confirmed for the week.
+const weekKnown=(date,from,until,image,weekday,location="Lost Continent",assignment="lead")=>({
+ domain:"work",date,startTime:from,endTime:until,dateConfidence:"high",
+ estimatedDate:false,_ocrImageIndex:image,_ocrWeekday:weekday,
+ location,assignment
+});
+const weekUnknown=(from,until,image,weekday,location="Lost Continent",assignment="lead")=>({
+ domain:"work",date:"",startTime:from,endTime:until,dateConfidence:"low",
+ _ocrImageIndex:image,_ocrWeekday:weekday,location,assignment
+});
+const firstCapture=[
+ weekKnown("2025-03-30","13:15","20:30",0,"sun"),
+ weekKnown("2025-03-31","13:15","20:30",0,"mon"),
+ weekKnown("2025-04-01","12:45","20:00",0,"tue","Hogsmeade Village","support"),
+ weekUnknown("16:15","02:00",0,"fri")
+];
+const secondCapture=[
+ weekKnown("2025-04-01","12:45","20:00",1,"tue","Hogsmeade Village","support"),
+ weekKnown("2025-04-04","16:15","02:00",1,"fri"),
+ weekKnown("2025-04-05","15:45","02:00",1,"sat")
+];
+const verified=parser.reconcileRows(
+ [...firstCapture,...secondCapture].filter(row=>row.date),"work");
+assert.equal(verified.length,5);
+const pendingCards=[
+ weekUnknown("12:45","20:00",1,"tue","Hogsmeade Village","support"),
+ weekUnknown("16:15","02:00",0,"fri"),
+ weekUnknown("16:15","02:00",1,"fri"),
+ weekUnknown("13:15","20:30",1,"wed"), // different actual weekday
+ weekUnknown("16:15","02:00",2,"fri"), // different calendar week
+ weekUnknown("16:15","02:00",1,"fri","Lost Continent","detail") // different job
+];
+const cleanup=parser.suppressCoveredCardGhosts(
+ pendingCards,verified,[firstCapture,secondCapture],[
+ {year:2025,month:3,weekStart:"2025-03-30"},
+ {year:2025,month:4,weekStart:""},
+ {year:2025,month:4,weekStart:"2025-04-06"}]);
+assert.equal(cleanup.suppressed,3);
+assert.equal(cleanup.rows.length,3);
+assert.equal(cleanup.rows[0]._ocrWeekday,"wed");
+assert.equal(cleanup.rows[1]._ocrImageIndex,2);
+assert.equal(cleanup.rows[2].assignment,"detail");
 console.log("Schedule OCR: selected gray card, cross-month dates, overlap and duplicate safeguards passed.");
