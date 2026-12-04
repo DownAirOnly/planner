@@ -541,8 +541,15 @@ function eventForm(item={}){
       // Finding colored rectangles is not the same as successfully reading
       // shifts. Only skip the generic reader when every card is complete.
       if(cards.header?.fromHeader&&cards.rows.length&&
-         cards.rows.every(r=>r.date&&r.startTime&&r.endTime&&r.dateConfidence==="high"))
+         cards.rows.every(r=>r.date&&r.startTime&&r.endTime&&r.dateConfidence==="high")){
+        const counts=new Map();
+        for(const row of cards.rows){
+          const key=row.startTime+"|"+row.endTime;
+          counts.set(key,(counts.get(key)||0)+1);
+        }
+        observedTimes.push(counts);
         continue;
+      }
       status.textContent="Checking unreadable shift times and dates on image "+(i+1)+"…";
     }
     // Card scanning uses a single-text-line mode for focused reads. Restore
@@ -746,13 +753,14 @@ function eventForm(item={}){
    const unreadableCards=diagnostics.filter(d=>d.method==="cards")
      .reduce((sum,d)=>sum+(d.unreadable||0),0);
    draft.openReviewId=undefined;
-   const report=["Command v40 schedule OCR diagnostics",
+   const report=["Command v42.6 schedule OCR diagnostics",
      "Month picker fallback: "+yr+"-"+String(mo).padStart(2,"0"),
      "Image calendar headers: "+sourceContexts.map((h,i)=>
        (i+1)+":"+(h.fromHeader?"visible ":"fallback ")+
        h.year+"-"+String(h.month).padStart(2,"0")+
        (h.weekStart?" week "+h.weekStart:"")).join("; "),
      "Weekday/date corrections: "+correctedWeekRows.length,
+     "Card-anchored OCR: full-page date/time guesses are never added as new shifts",
      "Images: "+files.length,
      ...diagnostics.map(x=>x.method==="cards"?
        "Image "+x.image+": "+x.cards+" cards, "+x.dated+
