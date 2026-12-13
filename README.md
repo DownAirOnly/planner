@@ -1,5 +1,15 @@
 # Command
 
+## v43 — Fix conflicting OCR date digits on holiday screenshots
+
+- Reproduced an actual recognition disagreement from the user's Christmas Day screenshot: the left gutter reads `Fri 25` in one OCR segmentation mode, but `Fri 29` in another.
+- If a shift's weekday is recognized but its date is invalid, retry the same date gutter with alternate segmentation modes instead of accepting the first bad digit.
+- Recover a date despite a plausible two-digit OCR slip only when at least three other shifts confirm one week, the card's weekday is recognized, and an immediately neighboring card in the **same screenshot** confirms the consecutive calendar day.
+- Do not override wholly different printed digits, conflicting week headings, or nonconsecutive card positions.
+- Keep the review-before-save safeguard. No existing schedules, tasks, or finance records are modified.
+- Added regression cases for the real `Fri 25` → `Fri 29` OCR error and unsafe counterexamples.
+
+
 ## v42.9 — Confirm missing dates using the observed workweek
 
 - When a shift card has a visible weekday and readable hours but its day number was misread, Command can recover its exact date from **at least three other confirmed shift dates in a single Sunday–Saturday week**.
