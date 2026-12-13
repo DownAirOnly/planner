@@ -91,7 +91,9 @@ function findCards(imageData,width,height){
  if(!imageData?.data||width<300||height<500)return[];
  const data=imageData.data;
  const points=[Math.round(width*.60),Math.round(width*.77),Math.round(width*.84)];
- const yStart=Math.round(height*.20),yEnd=Math.round(height*.93);
+ // A user may crop a screenshot so the first card begins at the top.
+ // The previous 20% cutoff discarded fully visible Sunday cards.
+ const yStart=0,yEnd=height;
  const gap=Math.max(8,Math.round(width*.015));
  const minCard=Math.max(85,Math.round(width*.065));
  const cards=[];let begin=-1,last=-1;
@@ -113,6 +115,16 @@ function findCards(imageData,width,height){
  if(begin>=0&&last-begin>=minCard)cards.push({top:begin,bottom:last});
  // Misclassified tiny fragments or banners must not create a shift.
  return cards.filter(c=>c.bottom-c.top>minCard).slice(0,20);
+}
+// A holiday label may separate the weekday from its card by 140+ px.
+// Restrict the search to the space since the previous card, including the
+// left gutter above the current card.
+function dateGutterBounds(card,previous,width,height){
+ const previousEnd=previous?previous.bottom+Math.round(width*.012):0;
+ return {
+  top:Math.max(0,previousEnd,card.top-Math.round(width*.25)),
+  bottom:Math.min(height,card.top+Math.round(width*.17))
+ };
 }
 function crop(source,x,y,width,height,scale=1,enhance=false){
  const can=document.createElement("canvas");
@@ -283,10 +295,9 @@ async function read(file,worker,year,month,domain,onProgress=()=>{},givenHeader=
    }
    // Date labels align with the top of their own card. Excluding the
    // previous card's label prevents attaching a shift to the wrong day.
-   const gutterTop=Math.max(Math.round(h*.18),card.top-Math.round(w*.09));
-   const gutterBottom=Math.min(h,card.top+Math.round(w*.19));
-   const gutterCanvas=crop(canvas,Math.round(w*.075),gutterTop,Math.round(w*.105),
-     gutterBottom-gutterTop,3,true);
+   const gutterBounds=dateGutterBounds(card,i?blocks[i-1]:null,w,h);
+   const gutterCanvas=crop(canvas,Math.round(w*.075),gutterBounds.top,Math.round(w*.105),
+     gutterBounds.bottom-gutterBounds.top,3,true);
    const gutter=await worker.recognize(gutterCanvas,{}, {text:true});
    let dateInfo=observedDay(gutter?.data?.text||"",year,month,header.weekStart);
    if(!dateInfo?.weekday){
@@ -321,5 +332,5 @@ async function read(file,worker,year,month,domain,onProgress=()=>{},givenHeader=
   return {recognized:true,rows,stats,header};
  }finally{bitmap?.close?.();}
 }
-window.CommandScheduleCardOCR={findCards,observedDay,cardRow,parseHeader,readHeader,recoverCardTimesFromTsv,read};
+window.CommandScheduleCardOCR={findCards,observedDay,dateGutterBounds,cardRow,parseHeader,readHeader,recoverCardTimesFromTsv,read};
 })();
