@@ -541,6 +541,66 @@ function stabilizeCardWeeks(captures){
 // weekday + time in the same actual week, the undated copy is not a new
 // shift. This is deliberately stricter than matching time alone: two
 // different dates can have the same work hours.
+// A scrolled, cropped UKG schedule may lose a date digit while still
+// preserving the printed weekday and card time. Recover that card only if
+// other *observed* cards strongly establish one calendar week. No usual
+// workdays, missing weekdays, or payroll assumptions are used.
+function resolveMissingCardDatesFromWeek(captures,sourceContexts){
+ const weekdayIndex={sun:0,mon:1,tue:2,wed:3,thu:4,fri:5,sat:6};
+ const weekOf=date=>{
+  if(!/^\d{4}-\d\d-\d\d$/.test(date||""))return "";
+  const d=new Date(date+"T12:00:00");
+  if(Number.isNaN(d.getTime()))return "";
+  d.setDate(d.getDate()-d.getDay());
+  return dateIso(d.getFullYear(),d.getMonth()+1,d.getDate());
+ };
+ const rows=(captures||[]).flatMap((capture,imageIndex)=>
+  (Array.isArray(capture)?capture:capture?.rows||[]).map(row=>({row,imageIndex})));
+ const known=rows.filter(({row})=>row.date&&row.dateConfidence==="high"&&
+  row.startTime&&row.endTime&&weekOf(row.date));
+ const dates=new Set(known.map(({row})=>row.date));
+ const weeks=new Set(known.map(({row})=>weekOf(row.date)));
+ // Require at least three independent dated shifts, all in one week.
+ if(dates.size<3||weeks.size!==1)return [];
+ const week=[...weeks][0],recovered=[];
+ const start=new Date(week+"T12:00:00");
+ for(const {row,imageIndex} of rows){
+  if(row.date||!row.startTime||!row.endTime||row._omitFromReview)continue;
+  const weekday=String(row._ocrWeekday||"").toLowerCase().slice(0,3);
+  const ordinal=weekdayIndex[weekday];
+  if(ordinal==null||!Number.isInteger(row._ocrCardIndex))continue;
+  const otherWeek=sourceContexts?.[imageIndex]?.weekStart||row._ocrWeekStart||"";
+  if(otherWeek&&otherWeek!==week)continue;
+  const sameImage=known.filter(k=>k.imageIndex===imageIndex&&
+   weekOf(k.row.date)===week&&Number.isInteger(k.row._ocrCardIndex));
+  if(!sameImage.length)continue;
+  // A later-week card below Saturday (or an earlier week card above Sunday)
+  // cannot inherit this week's date. Order must agree with printed weekdays.
+  if(sameImage.some(({row:knownRow})=>{
+   const knownOrdinal=new Date(knownRow.date+"T12:00:00").getDay();
+   return row._ocrCardIndex<knownRow._ocrCardIndex?ordinal>=knownOrdinal:
+    row._ocrCardIndex>knownRow._ocrCardIndex?ordinal<=knownOrdinal:
+    true;
+  }))continue;
+  const target=new Date(start);
+  target.setDate(target.getDate()+ordinal);
+  const expected=dateIso(target.getFullYear(),target.getMonth()+1,target.getDate());
+  if(!expected||dates.has(expected))continue;
+  const printed=Number(row._ocrDayRead||0);
+  const expectedDay=String(target.getDate());
+  // A 2 or 5 may be a partial read of "25"; a completely different
+  // visible day number is conflicting evidence and must stay for review.
+  if(printed&&!(expectedDay===String(printed)||
+      expectedDay.includes(String(printed))))continue;
+  row.date=expected;row.dateConfidence="high";row.estimatedDate=false;
+  row._include=true;row._ocrWeekStart=week;
+  row.confidenceReason="Date corroborated by the printed weekday and "+
+    dates.size+" other shifts in the same week";
+  recovered.push(row);
+  dates.add(expected);
+ }
+ return recovered;
+}
 function suppressCoveredCardGhosts(unresolved,confirmed,cardCaptures,sourceContexts){
  const weekdayNames=["sun","mon","tue","wed","thu","fri","sat"];
  const weekOf=date=>{
@@ -592,5 +652,5 @@ function suppressCoveredCardGhosts(unresolved,confirmed,cardCaptures,sourceConte
  return {rows,suppressed};
 }
 
-window.CommandImportParser={parseText:parseTextV38,parseTsv:parseTsvV38,timeOnlyRows,countRanges,context,timeRange,proposeClippedPrevious,reconcileRows,verifyNeighboringMonth,stabilizeCardWeeks,reduceOverlappingCardUnknowns,suppressCoveredCardGhosts};
+window.CommandImportParser={parseText:parseTextV38,parseTsv:parseTsvV38,timeOnlyRows,countRanges,context,timeRange,proposeClippedPrevious,reconcileRows,verifyNeighboringMonth,stabilizeCardWeeks,resolveMissingCardDatesFromWeek,reduceOverlappingCardUnknowns,suppressCoveredCardGhosts};
 })();

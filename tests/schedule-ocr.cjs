@@ -238,4 +238,39 @@ const holidayRow=ocr.cardRow("9:00 AM-5:00 PM\nIOA/Lost Lead/Lead Attnd-Park",
 assert.equal(holidayRow._include,true);
 assert.equal(holidayRow.startTime,"09:00");
 assert.equal(holidayRow.endTime,"17:00");
-console.log("Schedule OCR: selected gray card, cross-month dates, overlap and duplicate safeguards passed.");
+// v42.9: The Christmas Day card can retain "Fri" and the complete time
+// while its "25" is read as only "5". Four other cards confirm one week.
+const q=(weekday,date,index,image,readDay=null,startTime="14:00",endTime="22:30")=>({
+ domain:"work",_ocrWeekday:weekday,_ocrCardIndex:index,_ocrImageIndex:image,
+ _ocrDayRead:readDay,date,startTime,endTime,
+ dateConfidence:date?"high":"low",estimatedDate:!date,_include:!!date
+});
+const sourceA=[
+ q("sun","2026-12-20",1,0),
+ q("mon","2026-12-21",2,0),
+ q("tue","2026-12-22",3,0,22,"14:30","22:00")
+];
+const sourceB=[
+ q("fri","",1,1,5),
+ q("sat","2026-12-26",2,1,26,"14:30","23:30")
+];
+const recoveredWeek=parser.resolveMissingCardDatesFromWeek(
+ [sourceA,sourceB],[{weekStart:""},{weekStart:""}]);
+assert.equal(recoveredWeek.length,1);
+assert.equal(sourceB[0].date,"2026-12-25");
+assert.equal(sourceB[0].dateConfidence,"high");
+assert.equal(sourceB[0]._include,true);
+assert.equal(parser.reconcileRows([...sourceA,...sourceB],"work").length,5);
+// A card below Saturday, an incompatible printed digit, a conflicting
+// week heading, or a missing weekday must not be automatically dated.
+const unsafe=[
+ [q("sat","2026-12-26",1,1),q("fri","",2,1,5)],
+ [q("fri","",1,1,17),q("sat","2026-12-26",2,1)],
+ [q("fri","",1,1,5),q("sat","2026-12-26",2,1)],
+ [q("","",1,1,5),q("sat","2026-12-26",2,1)]
+];
+for(let i=0;i<unsafe.length;i++){
+ const contexts=[{weekStart:""},{weekStart:i===2?"2026-12-27":""}];
+ assert.equal(parser.resolveMissingCardDatesFromWeek([sourceA,unsafe[i]],contexts).length,0);
+}
+console.log("Schedule OCR: cropped card/holiday geometry, cross-month dates, verified-week recovery, and duplicate safeguards passed.");
