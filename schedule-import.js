@@ -595,6 +595,11 @@ function resolveMissingCardDatesFromWeek(captures,sourceContexts){
   // weekday is directly adjacent in both card order and calendar date
   // to a *confirmed* shift in the SAME screenshot, and the whole week
   // is already corroborated by at least three other dated shifts.
+  // Limit conflicting two-digit OCR corrections to the same tens digit.
+  // Thus "29" can be a misread of "25", but "17" cannot be silently
+  // transformed into "25" even if the card ordering fits.
+  const slipPlausible=String(printed).length===2&&expectedDay.length===2&&
+    String(printed)[0]===expectedDay[0];
   const consecutiveEvidence=sameImage.some(({row:knownRow})=>{
    const otherDay=new Date(knownRow.date+"T12:00:00").getDay();
    const cardDistance=row._ocrCardIndex-knownRow._ocrCardIndex;
@@ -602,7 +607,7 @@ function resolveMissingCardDatesFromWeek(captures,sourceContexts){
      Math.abs(ordinal-otherDay)===1&&
      Math.sign(cardDistance)===Math.sign(ordinal-otherDay);
   });
-  if(!digitAgrees&&!consecutiveEvidence)continue;
+  if(!digitAgrees&&!(slipPlausible&&consecutiveEvidence))continue;
   row.date=expected;row.dateConfidence="high";row.estimatedDate=false;
   row._include=true;row._ocrWeekStart=week;
   row.confidenceReason=digitAgrees?
