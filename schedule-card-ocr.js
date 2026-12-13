@@ -300,13 +300,19 @@ async function read(file,worker,year,month,domain,onProgress=()=>{},givenHeader=
      gutterBounds.bottom-gutterBounds.top,3,true);
    const gutter=await worker.recognize(gutterCanvas,{}, {text:true});
    let dateInfo=observedDay(gutter?.data?.text||"",year,month,header.weekStart);
-   if(!dateInfo?.weekday){
-    // A different segmentation mode can read the short left-hand label
-    // even when the usual multiline gutter crop returns no weekday.
-    try{await worker.setParameters?.({tessedit_pageseg_mode:"11"});}catch{}
-    const retry=await worker.recognize(gutterCanvas,{}, {text:true});
-    const alt=observedDay(retry?.data?.text||"",year,month,header.weekStart);
-    if(alt?.weekday)dateInfo=alt;
+   if(!dateInfo?.date){
+    // Finding "Fri" is not enough: PSM 11 may read the actual "25" as "29".
+    // The earlier importer only retried when the weekday was missing, so a
+    // recognized weekday plus an invalid digit was never reread.
+    for(const mode of ["3","11"]){
+     try{
+      await worker.setParameters?.({tessedit_pageseg_mode:mode});
+      const retry=await worker.recognize(gutterCanvas,{}, {text:true});
+      const alt=observedDay(retry?.data?.text||"",year,month,header.weekStart);
+      if(alt?.date&&alt.confidence==="high"){dateInfo=alt;break;}
+      if(!dateInfo?.weekday&&alt?.weekday)dateInfo=alt;
+     }catch{}
+    }
     try{await worker.setParameters?.({tessedit_pageseg_mode:"6"});}catch{}
    }
    const row=cardRow(shiftText,dateInfo,domain,year,month);
