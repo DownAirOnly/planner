@@ -1,5 +1,15 @@
 # Command
 
+## v42.9 — Confirm missing dates using the observed workweek
+
+- When a shift card has a visible weekday and readable hours but its day number was misread, Command can recover its exact date from **at least three other confirmed shift dates in a single Sunday–Saturday week**.
+- Require supporting dated-card evidence from the same screenshot, chronological card order, a compatible printed day fragment, and no conflicting screenshot week heading. No regular workday pattern or guessed missing shift is used.
+- This resolves the Christmas Day case where "Fri 25" was not fully read, even though the other four December 20–26 shifts were correct.
+- Keep uncertain or conflicting information for review. Do not infer dates when screenshots contain multiple weeks, contradictory card order, or incompatible day digits.
+- Remove the outdated hardcoded "v42.6" from the OCR diagnostics title; diagnostics now report the count of dates recovered using corroborated weeks.
+- No automatic changes to existing saved shifts, tasks, or Money records.
+
+
 ## v42.8 — Cropped screenshot cards and holiday date labels
 
 - Scan shift-card colors from the **top pixel** of an imported screenshot, not from 20% of its height. Cropped images often begin within a complete shift card; the old cutoff lost a Sunday shift even though its time was visible.
