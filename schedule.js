@@ -372,7 +372,11 @@ function eventForm(item={}){
       const confText=row.reviewed?"Reviewed":(level==="high"?"High confidence":level==="medium"?"Medium confidence":"Low confidence");
       const needsEdit=!row.date||!row.startTime||!row.endTime;
       const opened=row.id===draft.openReviewId;
-      const detail=row.confidenceReason||(!row.startTime||!row.endTime?"Times could not be read":"Date and times found");
+      const reason=row.confidenceReason||(!row.startTime||!row.endTime?"Times could not be read":"Date and times found");
+      // When a fallback recovers a date, don't tell the user that date is
+      // missing. Unconfirmed dates still require explicit review.
+      const detail=row.date&&/Date missing from screenshot/i.test(reason)?
+        "Date needs confirmation against screenshot":reason;
       const status=(!row.startTime||!row.endTime)?"Times need review":fmtTime(row);
       const totals=timekeeping.shiftTotals(row);
       const hours=totals.scheduled!=null?timekeeping.minutesLabel(totals.scheduled)+" scheduled · "+totals.breaks+"m break · "+timekeeping.minutesLabel(totals.adjusted)+" adjusted":"Hours need review";

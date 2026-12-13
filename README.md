@@ -1,5 +1,15 @@
 # Command
 
+## v42.8 — Cropped screenshot cards and holiday date labels
+
+- Scan shift-card colors from the **top pixel** of an imported screenshot, not from 20% of its height. Cropped images often begin within a complete shift card; the old cutoff lost a Sunday shift even though its time was visible.
+- Read each card's weekday/day label from its **full left gutter since the previous card**, including the space above the card. This handles a holiday annotation positioned between the printed Friday date and its shift card.
+- Keep each recovered date and time tied to its source card; the existing confirmation and conflict safeguards remain unchanged.
+- If a different OCR pass supplies a date but it still requires review, avoid displaying the contradictory message that the date is missing.
+- Regression tests use synthetic colored-card geometry, holiday-spaced labels, and calendar-date validation. No personal shift screenshots are stored in Git.
+- No saved calendar entries, schedules, tasks or finance data are modified by this release.
+
+
 ## v42.7 — Remove duplicate incomplete OCR proposals
 
 - After merging confirmed shift cards from overlapping screenshots, suppress an undated card reading **only when** a dated shift already has the same weekday, start and end times, work assignment, location and independently established calendar week.

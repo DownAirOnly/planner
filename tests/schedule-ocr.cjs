@@ -197,4 +197,45 @@ assert.equal(cleanup.rows.length,3);
 assert.equal(cleanup.rows[0]._ocrWeekday,"wed");
 assert.equal(cleanup.rows[1]._ocrImageIndex,2);
 assert.equal(cleanup.rows[2].assignment,"detail");
+// v42.8: cropped screenshots may begin with a complete card just 30px
+// below the top edge; holiday/event labels can separate weekday and card.
+function syntheticBands(width,height,ranges){
+ const image=new Uint8ClampedArray(width*height*4);
+ image.fill(255);
+ for(const [top,bottom] of ranges){
+  for(let y=top;y<bottom;y++)for(const x of [
+   Math.round(width*.60),Math.round(width*.77),Math.round(width*.84)]){
+   const at=(y*width+x)*4;
+   image[at]=245;image[at+1]=249;image[at+2]=252;
+  }
+ }
+ return {data:image};
+}
+const croppedFirst=ocr.findCards(syntheticBands(1320,1250,[
+ [33,354],[454,774],[874,1162]]),1320,1250);
+const croppedSecond=ocr.findCards(syntheticBands(1320,960,[
+ [186,506],[604,893]]),1320,960);
+assert.equal(croppedFirst.length,3); // previous code lost first one
+assert.equal(croppedFirst[0].top,33);
+assert.equal(croppedSecond.length,2);
+const gutterTests=[
+ [ocr.dateGutterBounds(croppedFirst[0],null,1320,1250),45],
+ [ocr.dateGutterBounds(croppedFirst[1],croppedFirst[0],1320,1250),470],
+ [ocr.dateGutterBounds(croppedFirst[2],croppedFirst[1],1320,1250),900],
+ // Date label located above a holiday annotation and the first card
+ [ocr.dateGutterBounds(croppedSecond[0],null,1320,960),80],
+ [ocr.dateGutterBounds(croppedSecond[1],croppedSecond[0],1320,960),623]
+];
+for(const [bounds,visibleLabelY] of gutterTests){
+ assert(bounds.top<=visibleLabelY,"left-gutter scan omitted visible date");
+ assert(bounds.bottom>=visibleLabelY,"left-gutter scan ended before visible date");
+}
+const holiday=ocr.observedDay("Fri\n25",2026,12);
+assert.equal(holiday?.date,"2026-12-25");
+assert.equal(holiday?.confidence,"high");
+const holidayRow=ocr.cardRow("9:00 AM-5:00 PM\nIOA/Lost Lead/Lead Attnd-Park",
+ holiday,"work",2026,12);
+assert.equal(holidayRow._include,true);
+assert.equal(holidayRow.startTime,"09:00");
+assert.equal(holidayRow.endTime,"17:00");
 console.log("Schedule OCR: selected gray card, cross-month dates, overlap and duplicate safeguards passed.");
