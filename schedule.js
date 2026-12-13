@@ -719,6 +719,7 @@ function eventForm(item={}){
    draft.raw=texts.filter(Boolean).join("\n");
    raw.value=draft.raw;
    const correctedWeekRows=parser.stabilizeCardWeeks(cardCaptures);
+   const corroboratedWeekRows=parser.resolveMissingCardDatesFromWeek(cardCaptures,sourceContexts);
    const cardEvidence=cardCaptures.flat().filter(r=>r.startTime&&r.endTime&&!r._omitFromReview);
    const selected=sourceContexts.find(h=>h.fromHeader)||{year:yr,month:mo};
    const checked=parser.verifyNeighboringMonth(
@@ -762,13 +763,14 @@ function eventForm(item={}){
    const unreadableCards=diagnostics.filter(d=>d.method==="cards")
      .reduce((sum,d)=>sum+(d.unreadable||0),0);
    draft.openReviewId=undefined;
-   const report=["Command v42.6 schedule OCR diagnostics",
+   const report=["Command schedule OCR diagnostics",
      "Month picker fallback: "+yr+"-"+String(mo).padStart(2,"0"),
      "Image calendar headers: "+sourceContexts.map((h,i)=>
        (i+1)+":"+(h.fromHeader?"visible ":"fallback ")+
        h.year+"-"+String(h.month).padStart(2,"0")+
        (h.weekStart?" week "+h.weekStart:"")).join("; "),
      "Weekday/date corrections: "+correctedWeekRows.length,
+     "Weekday dates recovered from corroborated week: "+corroboratedWeekRows.length,
      "Duplicate incomplete card readings suppressed: "+coveredGhosts.suppressed,
      "Card-anchored OCR: full-page date/time guesses are never added as new shifts",
      "Images: "+files.length,
