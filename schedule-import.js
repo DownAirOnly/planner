@@ -588,14 +588,27 @@ function resolveMissingCardDatesFromWeek(captures,sourceContexts){
   if(!expected||dates.has(expected))continue;
   const printed=Number(row._ocrDayRead||0);
   const expectedDay=String(target.getDate());
-  // A 2 or 5 may be a partial read of "25"; a completely different
-  // visible day number is conflicting evidence and must stay for review.
-  if(printed&&!(expectedDay===String(printed)||
-      expectedDay.includes(String(printed))))continue;
+  const digitAgrees=!printed||expectedDay===String(printed)||
+    expectedDay.includes(String(printed));
+  // OCR sometimes turns a clearly printed "Fri 25" into "Fri 29".
+  // If digit recognition conflicts, override it ONLY when the printed
+  // weekday is directly adjacent in both card order and calendar date
+  // to a *confirmed* shift in the SAME screenshot, and the whole week
+  // is already corroborated by at least three other dated shifts.
+  const consecutiveEvidence=sameImage.some(({row:knownRow})=>{
+   const otherDay=new Date(knownRow.date+"T12:00:00").getDay();
+   const cardDistance=row._ocrCardIndex-knownRow._ocrCardIndex;
+   return Math.abs(cardDistance)===1&&
+     Math.abs(ordinal-otherDay)===1&&
+     Math.sign(cardDistance)===Math.sign(ordinal-otherDay);
+  });
+  if(!digitAgrees&&!consecutiveEvidence)continue;
   row.date=expected;row.dateConfidence="high";row.estimatedDate=false;
   row._include=true;row._ocrWeekStart=week;
-  row.confidenceReason="Date corroborated by the printed weekday and "+
-    dates.size+" other shifts in the same week";
+  row.confidenceReason=digitAgrees?
+    "Date corroborated by printed weekday and "+dates.size+" other shifts in the same week":
+    "Date recovered from printed weekday, adjacent confirmed shift and "+
+      dates.size+" other dates; OCR day digit disagreed";
   recovered.push(row);
   dates.add(expected);
  }
