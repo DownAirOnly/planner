@@ -273,4 +273,23 @@ for(let i=0;i<unsafe.length;i++){
  const contexts=[{weekStart:""},{weekStart:i===2?"2026-12-27":""}];
  assert.equal(parser.resolveMissingCardDatesFromWeek([sourceA,unsafe[i]],contexts).length,0);
 }
+// v43: The Christmas gutter in the supplied screenshot is visibly "Fri 25".
+// A different OCR page-segmentation mode can instead read "Fri 29".
+// The old verifier rejected the entire shift because 29 disagrees with 25.
+const glitch=(dayValue,index=1)=>q("fri","",index,1,dayValue,"14:00","22:30");
+const adjacentSaturday=q("sat","2026-12-26",2,1,26,"14:30","23:30");
+const misread=glitch(29);
+assert.equal(ocr.observedDay("Fri\n29",2026,12)?.date,"");
+const recoveredSlip=parser.resolveMissingCardDatesFromWeek(
+ [sourceA,[misread,adjacentSaturday]],[{weekStart:""},{weekStart:""}]);
+assert.equal(recoveredSlip.length,1);
+assert.equal(misread.date,"2026-12-25");
+assert.equal(misread._include,true);
+assert.equal(parser.reconcileRows([...sourceA,misread,adjacentSaturday],"work").length,5);
+// A completely conflicting day, or no consecutive dated neighboring card,
+// must stay unselected even with other dates in the same week.
+assert.equal(parser.resolveMissingCardDatesFromWeek(
+ [sourceA,[glitch(17),adjacentSaturday]],[{},{}]).length,0);
+assert.equal(parser.resolveMissingCardDatesFromWeek(
+ [sourceA,[glitch(29),q("sat","2026-12-26",3,1,26,"14:30","23:30")]],[{},{}]).length,0);
 console.log("Schedule OCR: cropped card/holiday geometry, cross-month dates, verified-week recovery, and duplicate safeguards passed.");
